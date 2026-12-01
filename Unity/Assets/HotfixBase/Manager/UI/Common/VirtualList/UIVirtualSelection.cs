@@ -233,33 +233,43 @@ namespace Ux
         private void OnInserted(int index, int count)
         {
             if (_selected.Count == 0) return;
-            if (_keySelector != null) { RemapByKeys(); return; }
-            _snapshot.Clear();
-            foreach (var old in _selected) _snapshot.Add(old);
-            _selected.Clear();
-            foreach (var old in _snapshot) _selected.Add(old >= index ? old + count : old);
-            _notified.Clear();
-            foreach (var old in _snapshot) _notified.Add(old >= index ? old + count : old);
+            // 纯插入不改变已有行的 Id，索引位移即可；不需要按 key 全表重扫。
+            ShiftSelectionIndices(index, count, removing: false);
         }
 
         private void OnRemoved(int index, int count)
         {
             if (_selected.Count == 0) return;
-            if (_keySelector != null) { RemapByKeys(); return; }
+            ShiftSelectionIndices(index, count, removing: true);
+            // 被删区间里的选中项已经在位移时被丢弃，按存活索引重建 key 集合即可。
+            if (_keySelector != null) RebuildKeys();
+        }
+
+        /// <summary>把选中索引按插入/删除区间平移；_notified 同步更新到新的选中集合。</summary>
+        private void ShiftSelectionIndices(int index, int count, bool removing)
+        {
             _snapshot.Clear();
             foreach (var old in _selected) _snapshot.Add(old);
             _selected.Clear();
-            foreach (var old in _snapshot)
-            {
-                if (old < index) _selected.Add(old);
-                else if (old >= index + count) _selected.Add(old - count);
-            }
             _notified.Clear();
             foreach (var old in _snapshot)
             {
-                if (old < index) _notified.Add(old);
-                else if (old >= index + count) _notified.Add(old - count);
+                if (removing)
+                {
+                    if (old < index) AddShifted(old);
+                    else if (old >= index + count) AddShifted(old - count);
+                }
+                else
+                {
+                    AddShifted(old >= index ? old + count : old);
+                }
             }
+        }
+
+        private void AddShifted(int shifted)
+        {
+            _selected.Add(shifted);
+            _notified.Add(shifted);
         }
 
         /// <summary>全量替换：按 Id 模式尝试恢复，索引模式取消并上报。</summary>
@@ -280,11 +290,6 @@ namespace Ux
                 SelectionBatchCompleted?.Invoke();
             }
             finally { _list.EndSelectionRender(); }
-        }
-
-        private void RemapByKeys()
-        {
-            RebuildFromKeys(false);
         }
 
         private void RebuildFromKeys(bool notify = true)
@@ -350,7 +355,7 @@ namespace Ux
         private void RebuildKeys()
         {
             _selectedKeys.Clear();
-            if (_keySelector == null) return;
+            if (_keySelector == null || _list.IsDisposedOrDisposing) return;
             foreach (var index in _selected) AddKey(index);
         }
 

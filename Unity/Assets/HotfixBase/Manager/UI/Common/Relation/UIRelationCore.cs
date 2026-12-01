@@ -133,15 +133,27 @@ namespace Ux
         /// </summary>
         public static string DescribeLayoutConflict(RectTransform self, in UIRelationItem item)
         {
+            var ignorer = self != null ? self.GetComponent<ILayoutIgnorer>() : null;
+            var parent = self != null ? self.parent as RectTransform : null;
+            var group = parent != null ? parent.GetComponent<LayoutGroup>() : null;
+            return DescribeLayoutConflict(self, item, ignorer, group);
+        }
+
+        /// <summary>
+        /// 缓存重载：调用方（UIRelation）已经缓存了自身的 ILayoutIgnorer 与父级 LayoutGroup，
+        /// 避免每次 Apply 都做接口 GetComponent。parentGroup 仍会检查 isActiveAndEnabled。
+        /// </summary>
+        public static string DescribeLayoutConflict(RectTransform self, in UIRelationItem item,
+            ILayoutIgnorer ignorer, LayoutGroup parentGroup)
+        {
             if (self == null || item.IsEmpty) return null;
 
             // 布局组按 ILayoutIgnorer 跳过子节点：位置和尺寸都归关联自己管。
-            var ignorer = self.GetComponent<ILayoutIgnorer>();
             if (ignorer != null && ignorer.ignoreLayout) return null;
 
             var parent = self.parent as RectTransform;
             if (parent == null) return null;
-            var group = parent.GetComponent<LayoutGroup>();
+            var group = parentGroup;
             if (group == null || !group.isActiveAndEnabled) return null;
 
             GetLayoutControl(group, out var controlsWidth, out var controlsHeight,

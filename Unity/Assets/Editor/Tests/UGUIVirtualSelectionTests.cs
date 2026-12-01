@@ -88,6 +88,47 @@ namespace Ux.Editor.Tests
         }
 
         [Test]
+        public void KeyModeInsertAndRemoveUseIndexShiftWithoutRescan()
+        {
+            using var f = new Fixture(UIVirtualSelectionMode.Multiple);
+            int keyCalls = 0;
+            f.Selection.KeySelector = data => { keyCalls++; return (string)data; };
+            f.Selection.Select(2);
+            f.Selection.Select(5);
+            Assert.IsTrue(f.Selection.IsSelectedKey("row 2"));
+            Assert.IsTrue(f.Selection.IsSelectedKey("row 5"));
+
+            keyCalls = 0;
+            f.Core.InsertData(0, "inserted");
+            CollectionAssert.AreEqual(new[] { 3, 6 }, f.Selection.GetSelectedIndices());
+            Assert.IsTrue(f.Selection.IsSelectedKey("row 2"));
+            Assert.IsTrue(f.Selection.IsSelectedKey("row 5"));
+            Assert.AreEqual(0, keyCalls, "插入只做索引位移，不应扫描整表 key");
+
+            keyCalls = 0;
+            f.Core.RemoveRange(3, 1); // 删除 row 2
+            CollectionAssert.AreEqual(new[] { 5 }, f.Selection.GetSelectedIndices());
+            Assert.IsFalse(f.Selection.IsSelectedKey("row 2"));
+            Assert.IsTrue(f.Selection.IsSelectedKey("row 5"));
+            Assert.AreEqual(1, keyCalls, "删除只按存活选中项重建 key");
+
+            keyCalls = 0;
+            f.Core.RemoveAt(0); // 删除 inserted
+            CollectionAssert.AreEqual(new[] { 4 }, f.Selection.GetSelectedIndices());
+            Assert.IsTrue(f.Selection.IsSelectedKey("row 5"));
+            Assert.AreEqual(1, keyCalls);
+
+            f.Core.AddData("appended");
+            CollectionAssert.AreEqual(new[] { 4 }, f.Selection.GetSelectedIndices());
+            Assert.IsTrue(f.Selection.IsSelectedKey("row 5"));
+
+            // 全量替换仍按 Id 重新定位。
+            f.Core.SetDatas(new[] { "row 5", "other" });
+            CollectionAssert.AreEqual(new[] { 0 }, f.Selection.GetSelectedIndices());
+            Assert.IsTrue(f.Selection.IsSelectedKey("row 5"));
+        }
+
+        [Test]
         public void DataResetClearsSelectionAndNotifiesDeselected()
         {
             using var f = new Fixture(UIVirtualSelectionMode.Multiple);

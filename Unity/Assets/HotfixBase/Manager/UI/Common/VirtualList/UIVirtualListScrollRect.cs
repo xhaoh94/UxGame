@@ -20,7 +20,9 @@ namespace Ux
         public override void OnBeginDrag(PointerEventData eventData)
         {
             base.OnBeginDrag(eventData);
-            if (eventData.button != PointerEventData.InputButton.Left || !IsActive())
+            // 内容不足时列表会关闭两个轴，此时不应再向上层抛拖拽回调。
+            if (eventData.button != PointerEventData.InputButton.Left || !IsActive() ||
+                (!horizontal && !vertical))
                 return;
             _dragging = true;
             _previousSamplePosition = content.anchoredPosition;
@@ -31,11 +33,10 @@ namespace Ux
         public override void OnEndDrag(PointerEventData eventData)
         {
             base.OnEndDrag(eventData);
-            if (eventData.button == PointerEventData.InputButton.Left)
-            {
-                _dragging = false;
-                DragEnded?.Invoke();
-            }
+            if (!_dragging || eventData.button != PointerEventData.InputButton.Left)
+                return;
+            _dragging = false;
+            DragEnded?.Invoke();
         }
 
         /// <summary>只移动布局参考系，不停止现有惯性，不额外触发一次 OnDrag。</summary>

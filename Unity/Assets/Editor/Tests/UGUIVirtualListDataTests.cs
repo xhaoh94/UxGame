@@ -50,6 +50,42 @@ namespace Ux.Editor.Tests
             Assert.AreEqual(removalVisual, f.Visual(removalAnchor - 2), 0.01f);
         }
 
+        [Test]
+        public void PendingCreateQueueStaysSortedWhenIndicesArriveOutOfOrder()
+        {
+            using var f = new Fixture();
+            var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            var enqueue = typeof(UIVirtualList).GetMethod("EnqueueCreate", flags);
+            Assert.IsNotNull(enqueue);
+            enqueue.Invoke(f.List, new object[] { 30 });
+            enqueue.Invoke(f.List, new object[] { 10 });
+            enqueue.Invoke(f.List, new object[] { 20 });
+
+            var queue = (System.Collections.IList)typeof(UIVirtualList)
+                .GetField("_pendingCreate", flags).GetValue(f.List);
+            var indices = new List<int>();
+            foreach (var entry in queue)
+                indices.Add((int)entry.GetType().GetField("Index").GetValue(entry));
+
+            CollectionAssert.AreEqual(new[] { 10, 20, 30 }, indices);
+            Assert.AreEqual(3, f.List.PendingCreateCount);
+        }
+
+        [Test]
+        public void InsertDatasFromListSegmentCopiesOnlyRequestedRange()
+        {
+            using var f = new Fixture();
+            var source = new List<Row> { new Row(900), new Row(901), new Row(902), new Row(903) };
+            int before = f.List.Count;
+
+            f.List.InsertDatas(10, source, 1, 2);
+
+            Assert.AreEqual(before + 2, f.List.Count);
+            Assert.AreEqual(901, ((Row)f.List.GetData(10)).Id);
+            Assert.AreEqual(902, ((Row)f.List.GetData(11)).Id);
+            Assert.AreEqual(10, ((Row)f.List.GetData(12)).Id);
+        }
+
         [TestCase(false)]
         [TestCase(true)]
         public void LegacyLinearBackendsAlsoSupportIncrementalChanges(bool variable)

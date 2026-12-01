@@ -159,7 +159,21 @@ namespace Ux.Editor
 
                 Field("_paddingStart", "起点留白", "滚动主轴起点的留白。");
                 Field("_paddingEnd", "终点留白", "滚动主轴终点的留白。");
+                var loopProperty = serializedObject.FindProperty("_loopEnabled");
+                var snapProperty = serializedObject.FindProperty("_carouselSnapMode");
+                bool loopOn = !loopProperty.hasMultipleDifferentValues && loopProperty.boolValue;
+                bool carouselOn = !snapProperty.hasMultipleDifferentValues &&
+                    snapProperty.intValue != (int)Ux.UIVirtualCarouselSnapMode.None;
                 Field("_bufferSize", "视口外缓冲距像素", "视口前后各预留的 UI 布局距离，不是 Item 数量。");
+                // 循环内容始终超出视口，开关无意义，只在循环模式下隐藏。
+                if (!loopOn)
+                    Field("_disableScrollWhenContentFits", "内容不足时关闭滚动",
+                        "内容长度小于视口时关闭 ScrollRect 的拖动与惯性（含弹性回弹）；超出后自动恢复。默认开启。");
+                // 居中只在普通扁平列表、非循环、非轮播时生效，其余模式直接隐藏避免误配。
+                bool flat = !mixedTypes && listType.intValue == (int)UIVirtualListType.Flat;
+                if ((flat || mixedTypes) && !loopOn && !carouselOn)
+                    Field("_centerWhenContentFits", "内容不足时居中",
+                        "内容长度不足一屏时，整块内容在主轴和交叉轴上居中；超出后恢复普通布局。可变尺寸在测量收敛后一次性应用。");
 
                 Field("_incrementalCreate", "分批生成", "首次填充时按批次逐帧创建 Item，避免一屏十几项同帧实例化造成峰值。池热（分页/刷新）时自动走同步。");
                 var incremental = serializedObject.FindProperty("_incrementalCreate");
@@ -184,7 +198,7 @@ namespace Ux.Editor
                 if (variable || mode.hasMultipleDifferentValues)
                 {
                     Field("_preserveScrollAnchor", "变化时重定位可见项", "重排后仍守住首个可见 Item 的视口偏移；关闭则恢复绝对滚动位置。");
-                    Field("_applyRelationsOnMeasure", "关联测量",
+                    Field("_applyRelationsOnMeasure", "启用关联系统",
                         "测量前同步应用 Item 子树内的 UIRelation，用于高度/宽度由关联推导的模板。模板没有关联时关闭。");
                 }
 

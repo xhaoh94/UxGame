@@ -37,7 +37,24 @@ namespace Ux
         }
 
         public void AddDatas<T>(IEnumerable<T> datas) => InsertDatas(Count, datas);
-        public void InsertData<T>(int index, T data) => InsertDatas(index, new[] { data });
+
+        public void InsertData<T>(int index, T data)
+        {
+            GuardDataMutation();
+            if (index < 0 || index > Count)
+                throw new ArgumentOutOfRangeException(nameof(index));
+
+            // 单条追加同样复用暂存表，避免为了走 IEnumerable 路径分配 new[] { data }。
+            var values = _scratchDatas;
+            _changingData = true;
+            try
+            {
+                values.Clear();
+                values.Add(data);
+            }
+            finally { EndDataMutation(); }
+            InsertMaterialized(index, values);
+        }
 
         public void InsertDatas<T>(int index, IEnumerable<T> datas)
         {
@@ -48,12 +65,47 @@ namespace Ux
                 throw new ArgumentNullException(nameof(datas));
             // 先物化，避免懒枚举中途失败或枚举原数据时导致部分写入。
             var values = MaterializeDatas(datas);
+            InsertMaterialized(index, values);
+        }
+
+        /// <summary>
+        /// 从已有 List 的 [sourceIndex, sourceIndex + count) 段插入，
+        /// 供分组/树的可见投影差分使用，避免 <c>GetRange</c> 分配中间列表。
+        /// </summary>
+        public void InsertDatas<T>(int index, List<T> datas, int sourceIndex, int count)
+        {
+            GuardDataMutation();
+            if (index < 0 || index > Count)
+                throw new ArgumentOutOfRangeException(nameof(index));
+            if (datas == null)
+                throw new ArgumentNullException(nameof(datas));
+            if (sourceIndex < 0 || count < 0 || sourceIndex > datas.Count - count)
+                throw new ArgumentOutOfRangeException(nameof(sourceIndex));
+            if (count == 0)
+                return;
+
+            var values = _scratchDatas;
+            _changingData = true;
+            try
+            {
+                values.Clear();
+                values.Capacity = Mathf.Max(values.Capacity, count);
+                for (int i = 0; i < count; i++)
+                    values.Add(datas[sourceIndex + i]);
+            }
+            finally { EndDataMutation(); }
+            InsertMaterialized(index, values);
+        }
+
+        private void InsertMaterialized(int index, List<object> values)
+        {
+            GuardDataMutation();
             ThrowIfDisposed();
             int inserted = values.Count;
             if (inserted == 0)
                 return;
             if (inserted > int.MaxValue - Count)
-                throw new ArgumentOutOfRangeException(nameof(datas));
+                throw new ArgumentOutOfRangeException(nameof(values));
 
             var anchor = CaptureDataAnchor();
             _changingData = true;

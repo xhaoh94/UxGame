@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace Ux
 {
@@ -32,6 +33,12 @@ namespace Ux
         private bool _validationDirty = true;
         private bool _applying;
         private string _lastWarning;
+        // 布局冲突查询缓存：项内 relation 在滚动/测量时会被高频 Apply，
+        // 缓存自身的 ILayoutIgnorer 与父级 LayoutGroup，避免每次都做接口 GetComponent。
+        private ILayoutIgnorer _layoutIgnorer;
+        private LayoutGroup _parentLayoutGroup;
+        private RectTransform _layoutParent;
+        private bool _layoutConflictCacheValid;
 
         public UIRelationItem[] Items
         {
@@ -115,6 +122,26 @@ namespace Ux
             // 缓存延迟到下一次 Apply 时刷新，避免编辑器 Inspector 连续修改时反复重建数组。
             _dirty = true;
             _validationDirty = true;
+            _layoutConflictCacheValid = false;
+        }
+
+        private void OnTransformParentChanged()
+        {
+            _layoutConflictCacheValid = false;
+        }
+
+        /// <summary>
+        /// 刷新布局冲突查询缓存。父节点变化会自动重查；运行时增删 LayoutElement/LayoutGroup
+        /// 需要显式调用 SetDirty 或 Relink，否则缓存可能指向旧组件。
+        /// </summary>
+        private void RefreshLayoutConflictCache(RectTransform rect)
+        {
+            var parent = rect.parent as RectTransform;
+            if (_layoutConflictCacheValid && ReferenceEquals(parent, _layoutParent)) return;
+            _layoutParent = parent;
+            _layoutIgnorer = rect.GetComponent<ILayoutIgnorer>();
+            _parentLayoutGroup = parent != null ? parent.GetComponent<LayoutGroup>() : null;
+            _layoutConflictCacheValid = true;
         }
 
         /// <summary>有变化时才重算；返回是否写入了 RectTransform。</summary>
@@ -206,6 +233,7 @@ namespace Ux
             }
 
             RebuildValidationCache(rect);
+            RefreshLayoutConflictCache(rect);
 
             var changed = false;
             for (int i = 0; i < _items.Length; i++)
@@ -215,7 +243,8 @@ namespace Ux
                 EnsureSizeRecorded(rect, ref item);
 
                 // 布局组的驱动会覆盖同一轴上的关联，实时判定（不缓存），冲突优先于其它校验。
-                var warning = UIRelationCore.DescribeLayoutConflict(rect, item) ??
+                var warning = UIRelationCore.DescribeLayoutConflict(rect, item,
+                                  _layoutIgnorer, _parentLayoutGroup) ??
                               _validationWarnings[i];
                 if (warning != null)
                 {
@@ -788,6 +817,7 @@ namespace Ux
             // 触发 Unity 内部的样式初始化异常。
             _dirty = true;
             _validationDirty = true;
+            _layoutConflictCacheValid = false;
         }
 #endif
     }

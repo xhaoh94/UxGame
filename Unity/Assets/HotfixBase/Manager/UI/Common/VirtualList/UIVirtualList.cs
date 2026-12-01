@@ -17,6 +17,9 @@ namespace Ux
         private readonly RectTransform _viewport;
         private readonly RectTransform _content;
         private readonly IUIVirtualListLayout _layout;
+        private readonly IUIVirtualListCenterLayout _centerLayout;
+        private readonly bool _scrollHorizontalDefault;
+        private readonly bool _scrollVerticalDefault;
         private readonly IUIVirtualListItemFactory _factory;
         private List<object> _datas = new();
         // 全量替换时先物化到这份暂存，提交时与 _datas 交换引用，稳态零整表拷贝。
@@ -27,12 +30,16 @@ namespace Ux
         private readonly List<int> _removeIndices = new();
         private readonly List<int> _missingIndices = new();
         private readonly List<UIVirtualPendingCreate> _pendingCreate = new();
+        private int _pendingCreateHead;
         private readonly HashSet<int> _pendingCreateIndices = new();
 
         private bool _disposed;
         private bool _disposePending;
         private bool _refreshing;
         private float _bufferSize = 200f;
+        // 内容不足一屏时关闭滚动；核心层默认关闭，由组件层按 Inspector 默认开启。
+        private bool _disableScrollWhenContentFits;
+        private bool _scrollDisabled;
         private ulong _bindingVersion;
         private Vector2 _lastViewportSize;
         private bool _layoutRetryPending;
@@ -121,6 +128,7 @@ namespace Ux
         {
             _scrollRect = scrollRect ?? throw new ArgumentNullException(nameof(scrollRect));
             _layout = layout ?? throw new ArgumentNullException(nameof(layout));
+            _centerLayout = layout as IUIVirtualListCenterLayout;
             _factory = factory ?? throw new ArgumentNullException(nameof(factory));
             _viewport = scrollRect.viewport;
             _content = scrollRect.content;
@@ -129,6 +137,10 @@ namespace Ux
                 throw new ArgumentException("ScrollRect.viewport 未设置。", nameof(scrollRect));
             if (_content == null)
                 throw new ArgumentException("ScrollRect.content 未设置。", nameof(scrollRect));
+
+            // 记录宿主配置的滚动轴；内容不足时临时关闭，恢复时原样还原。
+            _scrollHorizontalDefault = _scrollRect.horizontal;
+            _scrollVerticalDefault = _scrollRect.vertical;
 
             // 虚拟列表直接设置 anchoredPosition，要求 Content 使用左上角锚点。
             _content.anchorMin = new Vector2(0f, 1f);
@@ -157,6 +169,21 @@ namespace Ux
                 if (float.IsNaN(value) || float.IsInfinity(value))
                     throw new ArgumentOutOfRangeException(nameof(value), "缓冲距离必须是有限数值。");
                 _bufferSize = Mathf.Max(0f, value);
+            }
+        }
+
+        /// <summary>
+        /// 内容长度不足一屏时关闭 ScrollRect 的拖动与惯性，避免短列表被弹性回弹或被拖走；
+        /// 超出视口后自动还原构造时的滚动轴配置。核心层默认关闭，组件层默认开启。
+        /// </summary>
+        public bool DisableScrollWhenContentFits
+        {
+            get => _disableScrollWhenContentFits;
+            set
+            {
+                if (_disableScrollWhenContentFits == value) return;
+                _disableScrollWhenContentFits = value;
+                if (!_disposed) UpdateScrollAvailability();
             }
         }
 
@@ -314,7 +341,7 @@ namespace Ux
             RefreshVisible(false);
         }
         public bool IsDisposalComplete { get; private set; }
-        public bool HasPendingLayoutWork => _layoutRetryPending || _pendingCreate.Count > 0;
+        public bool HasPendingLayoutWork => _layoutRetryPending || PendingCreateRemaining > 0;
         public event Action<int, object> ItemClicked;
 
         // —— 分批生成 ——
@@ -341,8 +368,10 @@ namespace Ux
         /// <summary>单批耗时上限（毫秒），0 表示不限制。防止个别重 Item 把整批拖到掉帧。</summary>
         public float FrameBudgetMs { get; set; }
 
-        public bool IsFilling => _pendingCreate.Count > 0;
-        public int PendingCreateCount => _pendingCreate.Count;
+        public bool IsFilling => PendingCreateRemaining > 0;
+        public int PendingCreateCount => PendingCreateRemaining;
+        // 已处理的前缀保留在列表里避免每批 RemoveRange(0)，计数时排除。
+        private int PendingCreateRemaining => _pendingCreate.Count - _pendingCreateHead;
 
         /// <summary>首次填充的分批队列清空时触发一次。</summary>
         public event Action FillingCompleted;
@@ -613,6 +642,13 @@ namespace Ux
             _disposed = true;
             if (_scrollRect != null)
             {
+                // 池化复用同一 ScrollRect 时，不能把“已禁用滚动”的状态留给下一个列表。
+                if (_scrollDisabled)
+                {
+                    _scrollRect.horizontal = _scrollHorizontalDefault;
+                    _scrollRect.vertical = _scrollVerticalDefault;
+                    _scrollDisabled = false;
+                }
                 _scrollRect.onValueChanged.RemoveListener(_onScroll);
                 if (_scrollRect is UIVirtualListScrollRect virtualScroll)
                 {
@@ -645,6 +681,7 @@ namespace Ux
             _datas.Clear();
             _scratchDatas.Clear();
             _pendingCreate.Clear();
+            _pendingCreateHead = 0;
             _pendingCreateIndices.Clear();
             _missingIndices.Clear();
             _createVersion++;
@@ -762,8 +799,19 @@ namespace Ux
                 if (!_disposePending)
                 {
                     UpdateContentSize();
+                    // 居中偏移只在布局收敛后一次性应用：测量期间沿用上一次偏移，
+                    // 避免可变尺寸列表整排 Item 连续滑动。
+                    bool centered = settled && !_measureDeferred && !HasPendingMeasurements() &&
+                        _centerLayout != null && _centerLayout.RefreshCenterOffset();
+                    if (centered)
+                    {
+                        // 偏移变化会移动可见窗口，重新同步一次范围后再摆位。
+                        var range = _layout.GetVisibleRange(
+                            GetScrollPosition(), GetViewportLength(), _bufferSize);
+                        SyncVisibleItems(range, false);
+                    }
                     // 最后一轮没有尺寸变化时，pass 内已经摆过位置，收尾不必再全量遍历一次。
-                    if (!settled || lastLayoutChanged) ApplyItemLayouts();
+                    if (!settled || lastLayoutChanged || centered) ApplyItemLayouts();
                     _lastVisibleRange = _layout.GetVisibleRange(
                         GetScrollPosition(), GetViewportLength(), _bufferSize);
                     _hasLastVisibleRange = true;
@@ -798,7 +846,7 @@ namespace Ux
         /// <summary>滚动帧早退：范围、绑定、测量、绘制顺序都没有待处理时，整轮刷新可以跳过。</summary>
         private bool NeedsVisibleRefresh()
         {
-            if (_pendingCreate.Count > 0 || _renderOrderDirty || _viewportChanged)
+            if (PendingCreateRemaining > 0 || _renderOrderDirty || _viewportChanged)
                 return true;
             // 中心排序要跟随视口中心，同一范围内也可能换中心项。
             if (_renderOrder == UIVirtualListRenderOrder.CenterOut ||
@@ -875,6 +923,7 @@ namespace Ux
                 // 数据量小到一屏建得完，或者根本不是首次填充：不进队列。
                 _initialFillPending = false;
                 _pendingCreate.Clear();
+                _pendingCreateHead = 0;
                 _pendingCreateIndices.Clear();
                 return;
             }
@@ -960,16 +1009,27 @@ namespace Ux
             if (!_pendingCreateIndices.Add(index))
                 return;
 
-            _pendingCreate.Add(new UIVirtualPendingCreate
+            var pending = new UIVirtualPendingCreate
             {
                 Index = index,
                 Version = _createVersion
-            });
+            };
+            // 队列保持 [head, Count) 按索引升序：二分插入，Tick 时不再全量排序。
+            int low = _pendingCreateHead;
+            int high = _pendingCreate.Count;
+            while (low < high)
+            {
+                int middle = low + ((high - low) >> 1);
+                if (_pendingCreate[middle].Index < index) low = middle + 1;
+                else high = middle;
+            }
+            _pendingCreate.Insert(low, pending);
         }
 
         private void ResetIncrementalFill()
         {
             _pendingCreate.Clear();
+            _pendingCreateHead = 0;
             _pendingCreateIndices.Clear();
             _nextBatchTime = NowSeconds() + BatchIntervalSeconds;
             _fillFrame = -1;
@@ -994,7 +1054,7 @@ namespace Ux
         {
             if (_disposed || _disposePending || _refreshing || _changingData)
                 return false;
-            if (_pendingCreate.Count == 0)
+            if (PendingCreateRemaining <= 0)
                 return false;
 
             if (!_batchTimerArmed)
@@ -1014,16 +1074,15 @@ namespace Ux
             _forceNextBatch = false;
             _nextBatchTime = NowSeconds() + BatchIntervalSeconds;
 
-            SortPendingByIndex();
-
+            // 队列已按索引升序（入队时二分插入），这里不再排序。
             int budget = Mathf.Max(1, BatchSize);
             float startTime = FrameBudgetMs > 0f ? Time.realtimeSinceStartup : 0f;
             int created = 0;
 
-            while (created < budget && _pendingCreate.Count > 0)
+            while (created < budget && PendingCreateRemaining > 0)
             {
-                var pending = _pendingCreate[0];
-                _pendingCreate.RemoveAt(0);
+                var pending = _pendingCreate[_pendingCreateHead];
+                _pendingCreateHead++;
                 _pendingCreateIndices.Remove(pending.Index);
 
                 if (pending.Version != _createVersion)
@@ -1046,26 +1105,22 @@ namespace Ux
             if (created > 0)
                 RefreshVisible(false);
 
-            if (_pendingCreate.Count == 0)
+            if (PendingCreateRemaining == 0)
             {
+                _pendingCreate.Clear();
+                _pendingCreateHead = 0;
                 _initialFillPending = false;
                 FillingCompleted?.Invoke();
+            }
+            else if (_pendingCreateHead >= 64 && _pendingCreateHead * 2 >= _pendingCreate.Count)
+            {
+                // 摊还 O(1)：只在前缀占比够大时压缩，避免每批都搬剩余元素。
+                _pendingCreate.RemoveRange(0, _pendingCreateHead);
+                _pendingCreateHead = 0;
             }
 
             return created > 0;
         }
-
-        /// <summary>从上到下补：按索引升序，滚动过程中插入的项也回到正确顺序。</summary>
-        private void SortPendingByIndex()
-        {
-            if (_pendingCreate.Count <= 1)
-                return;
-
-            _pendingCreate.Sort(PendingIndexComparison);
-        }
-
-        private static readonly Comparison<UIVirtualPendingCreate> PendingIndexComparison =
-            (a, b) => a.Index.CompareTo(b.Index);
 
         private bool IsIndexInCurrentRange(int index)
         {
@@ -1369,6 +1424,12 @@ namespace Ux
         {
             if (!anchor.Valid)
                 return;
+            // 内容放得下时没有可保留的滚动位置，居中/普通布局都从起点开始。
+            if (_scrollDisabled)
+            {
+                SetScrollPosition(0f);
+                return;
+            }
             float max = Mathf.Max(0f, _layout.ContentLength - GetViewportLength());
             float target = PreserveScrollAnchor ? GetItemStart(anchor.Index) - anchor.Offset : anchor.OldPosition;
             if (anchor.AtEnd)
@@ -1440,6 +1501,8 @@ namespace Ux
                 width = _layout.ContentLength;
                 height = Mathf.Max(_viewport.rect.height, _layout.CrossSize);
             }
+            // 视口变化时内容尺寸可能恰好不变，所以滚动开关要在早早退之前判断。
+            UpdateScrollAvailability();
             // 滚动帧里绝大多数时候长度没变，值相等就不要写 native 尺寸。
             if (Mathf.Abs(width - _contentSizeCache.x) <= 0.01f &&
                 Mathf.Abs(height - _contentSizeCache.y) <= 0.01f)
@@ -1447,6 +1510,31 @@ namespace Ux
             _contentSizeCache = new Vector2(width, height);
             _content.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, width);
             _content.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, height);
+        }
+
+        /// <summary>内容不足一屏时临时关闭拖动/惯性；恢复时还原构造时记录的轴配置。</summary>
+        private void UpdateScrollAvailability()
+        {
+            float viewportLength = _layout.IsVertical ? _viewport.rect.height : _viewport.rect.width;
+            // 1px 容差吸收布局尾差，避免临界尺寸反复切换拖动状态。
+            bool fits = _layout.ContentLength <= viewportLength + 1f;
+            bool disable = _disableScrollWhenContentFits && fits;
+            if (disable == _scrollDisabled)
+                return;
+            _scrollDisabled = disable;
+            if (disable)
+            {
+                _scrollRect.StopMovement();
+                // 内容已经放得下，停在越界/回弹位置时也要拉回起点，否则关闭拖动后会卡在视口外。
+                SetScrollPosition(0f);
+                _scrollRect.horizontal = false;
+                _scrollRect.vertical = false;
+            }
+            else
+            {
+                _scrollRect.horizontal = _scrollHorizontalDefault;
+                _scrollRect.vertical = _scrollVerticalDefault;
+            }
         }
 
         private float GetScrollPosition()
@@ -2044,6 +2132,15 @@ namespace Ux
             if (count < 0 || count > int.MaxValue - _count)
                 throw new ArgumentOutOfRangeException(nameof(count));
             if (count == 0) return;
+            if (count == 1)
+            {
+                float defaultSize = GetDefaultMainSize();
+                _sizes.Insert(index, defaultSize);
+                _count += 1;
+                _totalSize += defaultSize;
+                TrimStarts(index);
+                return;
+            }
             var defaults = new float[count];
             for (int i = 0; i < count; i++) defaults[i] = GetDefaultMainSize();
             _sizes.InsertRange(index, defaults);

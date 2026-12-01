@@ -1526,7 +1526,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   _list: {fileID: 2090000002}
-  _dataCount: 1000
+  _dataCount: 3
 --- !u!114 &2090000002
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1562,13 +1562,14 @@ MonoBehaviour:
   _gridSpacing: {x: 8, y: 8}
   _paddingStart: 12
   _paddingEnd: 12
+  _centerWhenContentFits: 1
+  _disableScrollWhenContentFits: 1
   _bufferSize: 240
   _renderOrder: 0
   _loopEnabled: 0
   _preserveScrollAnchor: 1
   _keepEndOnChange: 0
   _applyRelationsOnMeasure: 0
-  _reuseMeasuredSize: 1
   _incrementalCreate: 0
   _batchSize: 2
   _batchIntervalMs: 1000
@@ -1591,7 +1592,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Ux.UI.UGUIVirtualLoopDemo
   _list: {fileID: 2090000002}
-  _itemCount: 8
+  _itemCount: 3
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

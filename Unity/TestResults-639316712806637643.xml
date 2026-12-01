@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<test-run id="2" testcasecount="1" result="Passed" total="1" passed="1" failed="0" inconclusive="0" skipped="0" asserts="0" engine-version="3.5.0.0" clr-version="4.0.30319.42000" start-time="2026-11-30 13:34:40Z" end-time="2026-11-30 13:34:40Z" duration="0.1381396">
+  <test-suite type="TestSuite" id="1000" name="Unity" fullname="Unity" runstate="Runnable" testcasecount="437" result="Passed" start-time="2026-11-30 13:34:40Z" end-time="2026-11-30 13:34:40Z" duration="0.138140" total="1" passed="1" failed="0" inconclusive="0" skipped="0" asserts="0">
+    <properties>
+      <property name="platform" value="EditMode" />
+    </properties>
+    <test-suite type="Assembly" id="1533" name="Ux.Editor.Perf.Tests.dll" fullname="C:/Project/UxGame/Unity/Library/ScriptAssemblies/Ux.Editor.Perf.Tests.dll" runstate="Runnable" testcasecount="6" result="Passed" start-time="2026-11-30 13:34:40Z" end-time="2026-11-30 13:34:40Z" duration="0.127075" total="1" passed="1" failed="0" inconclusive="0" skipped="0" asserts="0">
+      <properties>
+        <property name="_PID" value="46288" />
+        <property name="_APPDOMAIN" value="Unity Child Domain" />
+        <property name="platform" value="EditMode" />
+        <property name="EditorOnly" value="True" />
+      </properties>
+      <test-suite type="TestSuite" id="1534" name="Ux" fullname="Ux" runstate="Runnable" testcasecount="6" result="Passed" start-time="2026-11-30 13:34:40Z" end-time="2026-11-30 13:34:40Z" duration="0.126509" total="1" passed="1" failed="0" inconclusive="0" skipped="0" asserts="0">
+        <properties />
+        <test-suite type="TestSuite" id="1535" name="Editor" fullname="Ux.Editor" runstate="Runnable" testcasecount="6" result="Passed" start-time="2026-11-30 13:34:40Z" end-time="2026-11-30 13:34:40Z" duration="0.126233" total="1" passed="1" failed="0" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <test-suite type="TestSuite" id="1536" name="Tests" fullname="Ux.Editor.Tests" runstate="Runnable" testcasecount="6" result="Passed" start-time="2026-11-30 13:34:40Z" end-time="2026-11-30 13:34:40Z" duration="0.125977" total="1" passed="1" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-suite type="TestSuite" id="1537" name="Perf" fullname="Ux.Editor.Tests.Perf" runstate="Runnable" testcasecount="6" result="Passed" start-time="2026-11-30 13:34:40Z" end-time="2026-11-30 13:34:40Z" duration="0.125760" total="1" passed="1" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-suite type="TestFixture" id="1526" name="UIVirtualListPerfTests" fullname="Ux.Editor.Tests.Perf.UIVirtualListPerfTests" classname="Ux.Editor.Tests.Perf.UIVirtualListPerfTests" runstate="Explicit" testcasecount="6" result="Passed" start-time="2026-11-30 13:34:40Z" end-time="2026-11-30 13:34:40Z" duration="0.124961" total="1" passed="1" failed="0" inconclusive="0" skipped="0" asserts="0">
+                <properties>
+                  <property name="_SKIPREASON" value="性能测试，手动/CI 运行" />
+                </properties>
+                <test-case id="1532" name="RelationLayoutConflictCachedVsFresh" fullname="Ux.Editor.Tests.Perf.UIVirtualListPerfTests.RelationLayoutConflictCachedVsFresh" methodname="RelationLayoutConflictCachedVsFresh" classname="Ux.Editor.Tests.Perf.UIVirtualListPerfTests" runstate="Runnable" seed="1726526038" result="Passed" start-time="2026-11-30 13:34:40Z" end-time="2026-11-30 13:34:40Z" duration="0.106685" asserts="0">
+                  <properties>
+                    <property name="Category" value="Performance" />
+                    <property name="retryIteration" value="0" />
+                    <property name="repeatIteration" value="0" />
+                  </properties>
+                  <output><![CDATA[Cached in Milliseconds
+Min:		0.01 ms
+Median:		0.01 ms
+Max:		0.01 ms
+Avg:		0.01 ms
+StdDev:		0.00 ms
+SampleCount:	20
+Sum:		0.12 ms
+First samples:	██▅▂▂▂▂▂▂▂▁▁▁▁▁▂▁▂▁▁
+Histogram:	▇█▂▁▃
+
+Fresh in Milliseconds
+Min:		0.15 ms
+Median:		0.15 ms
+Max:		2.97 ms
+Avg:		0.33 ms
+StdDev:		0.61 ms
+SampleCount:	20
+Sum:		6.57 ms
+First samples:	▁▁▂▂█▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
+Histogram:	█▄▁▁▂
+
+
+##performancetestresult2:{"Name":"Ux.Editor.Tests.Perf.UIVirtualListPerfTests.RelationLayoutConflictCachedVsFresh","ClassName":"Ux.Editor.Tests.Perf.UIVirtualListPerfTests","MethodName":"RelationLayoutConflictCachedVsFresh","Version":"1","Categories":["Performance"],"SampleGroups":[{"Name":"Cached","Unit":2,"IncreaseIsBetter":false,"Samples":[0.00649999999999995,0.00649999999999995,0.006199999999999983,0.006000000000000005,0.005999999999999783,0.006000000000000005,0.006000000000000005,0.006000000000000005,0.006000000000000005,0.006000000000000005,0.005900000000000016,0.005900000000000016,0.005900000000000016,0.005900000000000016,0.005900000000000016,0.006000000000000005,0.005900000000000016,0.006000000000000005,0.005900000000000016,0.005900000000000016],"Min":0.005900000000000016,"Max":0.00649999999999995,"Median":0.006000000000000005,"Average":0.006019999999999992,"StandardDeviation":0.000174928556845341,"Sum":0.12039999999999984},{"Name":"Fresh","Unit":2,"IncreaseIsBetter":false,"Samples":[0.15909999999999958,0.19700000000000007,0.5453000000000001,0.4095999999999993,2.9695,0.17600000000000017,0.16600000000000038,0.14939999999999999,0.1515000000000004,0.15390000000000016,0.15169999999999995,0.14949999999999975,0.1493000000000002,0.15610000000000036,0.14869999999999984,0.14810000000000124,0.14729999999999955,0.14719999999999978,0.1463000000000001,0.14809999999999946],"Min":0.1463000000000001,"Max":2.9695,"Median":0.15160000000000019,"Average":0.32848,"StandardDeviation":0.6139809643629027,"Sum":6.5696}]}
+##performancetestruninfo2:{"TestSuite":"Editmode","Date":1796045680468,"Player":{"Development":true,"ScreenWidth":1920,"ScreenHeight":1200,"ScreenRefreshRate":60,"Fullscreen":false,"Vsync":1,"AntiAliasing":0,"Batchmode":true,"RenderThreadingMode":"SingleThreaded","MtRendering":false,"GraphicsJobs":false,"UnityGraphicsKernel":false,"GpuSkinning":true,"Platform":"WindowsEditor","ColorSpace":"Gamma","AnisotropicFiltering":"ForceEnable","BlendWeights":"FourBones","GraphicsApi":"Null","ScriptingBackend":"IL2CPP","AndroidTargetSdkVersion":"AndroidApiLevelAuto","AndroidBuildSystem":"Gradle","BuildTarget":"StandaloneWindows64","StereoRenderingPath":"MultiPass"},"Hardware":{"OperatingSystem":"Windows 11  (10.0.26200)","DeviceModel":"Lecoo MINI IRH (Lecoo)","DeviceName":"DESKTOP-32JLDOP","ProcessorType":"13th Gen Intel(R) Core(TM) i7-13620H","ProcessorCount":16,"GraphicsDeviceName":"Null Device","SystemMemorySizeMB":32497},"Editor":{"Version":"6000.3.29f1","Branch":"6000.3/staging","Changeset":"96d2fe17529c","Date":1794392111},"Dependencies":["com.code-philosophy.hybridclr@9.1.0","com.code-philosophy.luban@1.2.0","com.code-philosophy.obfuz@4.0.0","com.code-philosophy.obfuz4hybridclr@4.0.0","com.tuyoogame.yooasset@3.0.7","com.unity.2d.sprite@1.0.0","com.unity.ai.navigation@2.0.16","com.unity.animation.rigging@1.4.1","com.unity.burst@1.8.31","com.unity.cinemachine@2.10.7","com.unity.collab-proxy@2.14.0","com.unity.collections@2.7.1","com.unity.device-simulator.devices@1.0.1","com.unity.ext.nunit@2.0.5","com.unity.ide.visualstudio@2.0.27","com.unity.inputsystem@1.20.1","com.unity.mathematics@1.3.3","com.unity.modules.accessibility@1.0.0","com.unity.modules.adaptiveperformance@1.0.0","com.unity.modules.ai@1.0.0","com.unity.modules.androidjni@1.0.0","com.unity.modules.animation@1.0.0","com.unity.modules.assetbundle@1.0.0","com.unity.modules.audio@1.0.0","com.unity.modules.cloth@1.0.0","com.unity.modules.director@1.0.0","com.unity.modules.hierarchycore@1.0.0","com.unity.modules.imageconversion@1.0.0","com.unity.modules.imgui@1.0.0","com.unity.modules.jsonserialize@1.0.0","com.unity.modules.particlesystem@1.0.0","com.unity.modules.physics@1.0.0","com.unity.modules.physics2d@1.0.0","com.unity.modules.screencapture@1.0.0","com.unity.modules.subsystems@1.0.0","com.unity.modules.terrain@1.0.0","com.unity.modules.terrainphysics@1.0.0","com.unity.modules.tilemap@1.0.0","com.unity.modules.ui@1.0.0","com.unity.modules.uielements@1.0.0","com.unity.modules.umbra@1.0.0","com.unity.modules.unityanalytics@1.0.0","com.unity.modules.unitywebrequest@1.0.0","com.unity.modules.unitywebrequestassetbundle@1.0.0","com.unity.modules.unitywebrequestaudio@1.0.0","com.unity.modules.unitywebrequesttexture@1.0.0","com.unity.modules.unitywebrequestwww@1.0.0","com.unity.modules.vectorgraphics@1.0.0","com.unity.modules.vehicles@1.0.0","com.unity.modules.video@1.0.0","com.unity.modules.vr@1.0.0","com.unity.modules.wind@1.0.0","com.unity.modules.xr@1.0.0","com.unity.multiplayer.center@1.0.1","com.unity.nuget.mono-cecil@1.11.6","com.unity.nuget.newtonsoft-json@3.2.2","com.unity.postprocessing@3.5.4","com.unity.render-pipelines.core@17.3.0","com.unity.render-pipelines.universal@17.3.0","com.unity.render-pipelines.universal-config@17.0.3","com.unity.scriptablebuildpipeline@2.6.2","com.unity.searcher@4.9.5","com.unity.shadergraph@17.3.0","com.unity.test-framework.performance@3.7.0","com.unity.test-framework@1.6.0","com.unity.timeline@1.8.13","com.unity.ugui@2.0.0"],"Results":[]}
+Saving performance results to: C:/Project/UxGame/Unity/Temp/PerformanceTestResults.json
+Saving results to: C:\Project\UxGame\Unity\TestResults-639316712806637643.xml
+]]></output>
+                </test-case>
+              </test-suite>
+            </test-suite>
+          </test-suite>
+        </test-suite>
+      </test-suite>
+    </test-suite>
+  </test-suite>
+</test-run>

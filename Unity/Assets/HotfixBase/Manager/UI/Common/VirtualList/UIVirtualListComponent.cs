@@ -56,6 +56,11 @@ namespace Ux
         [SerializeField] private Vector2 _gridSpacing = new Vector2(8f, 8f);
         [Min(0f)] [SerializeField] private float _paddingStart;
         [Min(0f)] [SerializeField] private float _paddingEnd;
+        [Tooltip("内容不足一屏时在视口内居中（主轴 + 交叉轴）；超出后恢复普通布局。" +
+                 "仅普通列表、非循环、非轮播生效；可变尺寸在测量收敛后一次性应用。")]
+        [SerializeField] private bool _centerWhenContentFits;
+        [Tooltip("内容不足一屏时关闭 ScrollRect 的拖动与惯性（含弹性回弹）；超出后自动恢复。默认开启。")]
+        [SerializeField] private bool _disableScrollWhenContentFits = true;
         [Min(0f)] [SerializeField] private float _bufferSize = 200f;
         [Tooltip("Item 之间的绘制顺序。中心排序跟随视口中心，适合循环列表让中间项压住两侧。")]
         [SerializeField] private UIVirtualListRenderOrder _renderOrder;
@@ -101,6 +106,10 @@ namespace Ux
         public UIVirtualListLayoutMode LayoutMode => _layoutMode;
         public bool AllowMultiple => (_listType == UIVirtualListType.Flat || _listType == UIVirtualListType.Paged) &&
             _allowMultiple;
+        /// <summary>内容不足一屏时是否居中（仅普通列表、非循环、非轮播实际生效）。</summary>
+        public bool CenterWhenContentFits => _centerWhenContentFits;
+        /// <summary>内容不足一屏时是否关闭滚动（滚动轴在内容超出后自动恢复）。</summary>
+        public bool DisableScrollWhenContentFits => _disableScrollWhenContentFits;
         public int ActualCountPerLine => _flowLayout?.CountPerLine ?? 1;
         /// <summary>当前是否启用了无限循环（初始化后才有意义）。</summary>
         public bool IsLoop => _list != null && _list.IsLoop;
@@ -373,6 +382,7 @@ namespace Ux
                 _list = new UIVirtualList(_scrollRect, layout, factory)
                 {
                     BufferSize = _bufferSize,
+                    DisableScrollWhenContentFits = _disableScrollWhenContentFits,
                     RenderOrder = _renderOrder,
                     PreserveScrollAnchor = _layoutMode != UIVirtualListLayoutMode.VariableLinear || _preserveScrollAnchor,
                     // 组件层只暴露一个“末尾追随”开关，同时驱动数据变化与尺寸变化两条路径。
@@ -606,6 +616,11 @@ namespace Ux
                 spacing: spacing,
                 paddingStart: _loopEnabled ? 0f : _paddingStart,
                 paddingEnd: _loopEnabled ? 0f : _paddingEnd);
+            // 居中只对普通扁平列表有意义：循环布局的周期长度必须严格大于视口，
+            // 轮播依赖内容超出后的吸附，二者都与“内容放得下”互斥。
+            flow.CenterWhenContentFits = _centerWhenContentFits &&
+                _listType == UIVirtualListType.Flat && !_loopEnabled &&
+                _carouselSnapMode == UIVirtualCarouselSnapMode.None;
             if (!_loopEnabled) return flow;
             if (multiple) throw new InvalidOperationException("无限循环只支持单列/单行，请关闭多列。");
             // 3 是硬下限：只有中间周期是安全区，少于 3 个周期会反复触发反向平移。

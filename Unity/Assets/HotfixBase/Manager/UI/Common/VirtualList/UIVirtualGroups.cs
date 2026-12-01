@@ -316,7 +316,7 @@ namespace Ux
             int insertCount = newRows.Count - prefix - suffix;
             _state = next;
             if (removeCount > 0) _list.RemoveRange(prefix, removeCount);
-            if (insertCount > 0) _list.InsertDatas(prefix, newRows.GetRange(prefix, insertCount));
+            if (insertCount > 0) _list.InsertDatas(prefix, newRows, prefix, insertCount);
         }
 
         private State Build(List<UIVirtualGroup> models, State previous)

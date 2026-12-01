@@ -193,7 +193,7 @@ namespace Ux
                     _list.KeepEndOnDataChange = false;
                     try
                     {
-                        if (expanded) _list.InsertDatas(start, changed);
+                        if (expanded) _list.InsertDatas(start, changed, 0, changed.Count);
                         else _list.RemoveRange(start, count);
                     }
                     finally { _list.KeepEndOnDataChange = follow; }
@@ -430,7 +430,7 @@ namespace Ux
             int insertCount = newVisible.Count - prefix - suffix;
             _state = next;
             if (removeCount > 0) _list.RemoveRange(prefix, removeCount);
-            if (insertCount > 0) _list.InsertDatas(prefix, newVisible.GetRange(prefix, insertCount));
+            if (insertCount > 0) _list.InsertDatas(prefix, newVisible, prefix, insertCount);
         }
 
         /// <summary>释放树索引，不清空/销毁底层列表；UI 生命周期仍由调用方管理。</summary>

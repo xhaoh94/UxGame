@@ -71,6 +71,10 @@ namespace Ux.Editor
                 spacing, paddingStart, paddingEnd);
             layout.SetViewportSize(viewport.rect.size);
             layout.SetItemCount(count, true);
+            layout.CenterWhenContentFits = so.FindProperty("_centerWhenContentFits").boolValue &&
+                listType == UIVirtualListType.Flat && !so.FindProperty("_loopEnabled").boolValue &&
+                (UIVirtualCarouselSnapMode)so.FindProperty("_carouselSnapMode").intValue ==
+                UIVirtualCarouselSnapMode.None;
             if (variable)
             {
                 for (int i = 0; i < count; i++)
@@ -83,6 +87,8 @@ namespace Ux.Editor
                         layout.SetItemSize(i, templateSize);
                 }
             }
+            // 预览尺寸已知，直接按最终内容长度应用居中偏移。
+            layout.RefreshCenterOffset();
 
             var root = new GameObject(RootName, typeof(RectTransform));
             root.hideFlags = HideFlags.DontSaveInEditor | HideFlags.DontSaveInBuild |
