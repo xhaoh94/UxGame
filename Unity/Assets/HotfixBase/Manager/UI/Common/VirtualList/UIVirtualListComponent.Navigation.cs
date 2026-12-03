@@ -26,12 +26,6 @@ namespace Ux
                 Controller.ScrollToView(index, alignment);
                 return;
             }
-            if (!Controller.IsVertical)
-            {
-                Debug.LogWarning("平滑滚动仅支持竖向列表，已直接定位。", this);
-                Controller.ScrollToView(index, alignment);
-                return;
-            }
             if (_navigator == null) _navigator = new UIVirtualScrollNavigator(Controller);
             _navigator.ScrollTo(index, alignment, padding, durationSeconds);
         }

@@ -157,6 +157,7 @@ namespace Ux
             {
                 virtualScroll.DragStarted += OnUserDragStarted;
                 virtualScroll.DragEnded += OnUserDragEnded;
+                virtualScroll.DragInterrupted += OnUserDragInterrupted;
             }
         }
 
@@ -654,6 +655,7 @@ namespace Ux
                 {
                     virtualScroll.DragStarted -= OnUserDragStarted;
                     virtualScroll.DragEnded -= OnUserDragEnded;
+                    virtualScroll.DragInterrupted -= OnUserDragInterrupted;
                 }
             }
             Exception failure = null;
@@ -730,6 +732,9 @@ namespace Ux
 
         private void OnUserDragStarted() => ScrollStarted?.Invoke();
         private void OnUserDragEnded() => ScrollEnded?.Invoke();
+        // 手势被嵌套仲裁打断：复用 ScrollStarted 通知自动滚动（导航/轮播吸附）立即让出控制权，
+        // 但不触发 ScrollEnded，避免轮播在父层滚动期间又排队吸附。
+        private void OnUserDragInterrupted() => ScrollStarted?.Invoke();
 
         private void RefreshVisible(bool force)
         {

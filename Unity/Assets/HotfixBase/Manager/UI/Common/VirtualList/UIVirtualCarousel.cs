@@ -8,18 +8,18 @@ namespace Ux
     {
         /// <summary>不吸附，完全交给惯性。</summary>
         None = 0,
-        /// <summary>顶部对齐与底部对齐各算一个候选，取位移更小的。</summary>
+        /// <summary>起始对齐与末尾对齐各算一个候选，取位移更小的。</summary>
         Nearest = 1,
-        /// <summary>一定是顶部对齐：顶部项露过半就回吸补齐，否则让它滚出、下一项顶上。</summary>
+        /// <summary>一定是起始对齐：起始项露过半就回吸补齐，否则让它滚出、下一项顶上。</summary>
         First = 2,
-        /// <summary>一定是底部对齐：底部项露过半就下移补齐，否则上移让它滚出。</summary>
+        /// <summary>一定是末尾对齐：末尾项露过半就补齐，否则让它滚出、上一项成为末尾项。</summary>
         Last = 3,
-        /// <summary>惯性决定走首项（向下滚）还是尾项（向上滚）；无方向时退回最近。</summary>
+        /// <summary>惯性决定走起始项还是末尾项；无方向时退回最近。</summary>
         Inertia = 4
     }
 
     /// <summary>
-    /// 轮播吸附：拖拽结束后等惯性自然停下，再按实际项边界对齐。只支持竖向单列，
+    /// 轮播吸附：拖拽结束后等惯性自然停下，再按实际项边界对齐。支持竖向单列 / 横向单行，
     /// 依赖 UIVirtualListScrollRect 的拖拽事件与 UIVirtualScrollNavigator 的平滑滚动。
     /// </summary>
     public sealed class UIVirtualCarousel : IDisposable
@@ -39,7 +39,6 @@ namespace Ux
         public UIVirtualCarousel(UIVirtualList list, float snapDuration = 0.2f)
         {
             _list = list ?? throw new ArgumentNullException(nameof(list));
-            if (!list.IsVertical) throw new NotSupportedException("轮播吸附仅支持竖向列表。");
             SnapDuration = Mathf.Max(0f, snapDuration);
             _navigator = new UIVirtualScrollNavigator(list);
             _list.ScrollStarted += OnScrollStarted;
@@ -60,7 +59,7 @@ namespace Ux
         /// <summary>正在吸附，或惯性还没结束、吸附在排队。</summary>
         public bool IsSnapping => _pendingSnap || _navigator.IsActive;
 
-        /// <summary>当前视口顶部所在项的索引；循环列表下是虚拟索引。</summary>
+        /// <summary>当前视口起始处所在项的索引；循环列表下是虚拟索引。</summary>
         public int CurrentPage
         {
             get
@@ -71,7 +70,7 @@ namespace Ux
             }
         }
 
-        /// <summary>对齐到指定项的顶部。索引是渲染行号，循环列表下传虚拟索引。</summary>
+        /// <summary>对齐到指定项的起始边。索引是渲染行号，循环列表下传虚拟索引。</summary>
         public bool SnapTo(int index)
         {
             if (_disposed) return false;
@@ -100,6 +99,12 @@ namespace Ux
 
         private bool HasInertia() => _list.ScrollVelocity.sqrMagnitude > IdleVelocitySqr;
 
+        private float GetViewportMain() => _list.IsVertical ? _list.ViewportSize.y : _list.ViewportSize.x;
+        private float ItemStart(UIVirtualListItemLayout layout) =>
+            _list.IsVertical ? -layout.Position.y : layout.Position.x;
+        private float ItemLength(UIVirtualListItemLayout layout) =>
+            _list.IsVertical ? layout.Size.y : layout.Size.x;
+
         private void OnScrollStarted()
         {
             if (_disposed) return;
@@ -120,9 +125,11 @@ namespace Ux
             if (HasInertia())
             {
                 // 方向要在松手这一帧记下来：等惯性归零时 velocity 已经是 0 了。
+                // 统一成 ScrollPositionValue 的增长方向：竖向取 y，横向取 -x。
                 Vector2 velocity = _list.ScrollVelocity;
-                _snapDirection = Mathf.Abs(velocity.y) >= DirectionVelocityThreshold
-                    ? (int)Mathf.Sign(velocity.y)
+                float mainVelocity = _list.IsVertical ? velocity.y : -velocity.x;
+                _snapDirection = Mathf.Abs(mainVelocity) >= DirectionVelocityThreshold
+                    ? (int)Mathf.Sign(mainVelocity)
                     : 0;
                 _pendingSnap = true;
                 return;
@@ -137,18 +144,18 @@ namespace Ux
             if (_snapMode == UIVirtualCarouselSnapMode.None) return;
             float position = _list.ScrollPositionValue;
             float target = ResolvePageTarget(position);
-            float max = Mathf.Max(0f, _list.ContentLength - _list.ViewportSize.y);
+            float max = Mathf.Max(0f, _list.ContentLength - GetViewportMain());
             target = Mathf.Clamp(target, 0f, max);
             if (Mathf.Abs(target - position) < 0.5f) return;
             int index = IndexForPosition(target);
             if (index < 0) return;
-            float itemStart = -_list.GetItemLayout(index).Position.y;
+            float itemStart = ItemStart(_list.GetItemLayout(index));
             _navigator.ScrollTo(index, UIVirtualListAlignment.Start, itemStart - target, SnapDuration);
         }
 
         private float ResolvePageTarget(float position)
         {
-            float viewport = _list.ViewportSize.y;
+            float viewport = GetViewportMain();
             switch (_snapMode)
             {
                 case UIVirtualCarouselSnapMode.First:
@@ -172,9 +179,9 @@ namespace Ux
         {
             int index = IndexForPosition(position);
             if (index < 0) return position;
-            float start = -_list.GetItemLayout(index).Position.y;
+            float start = ItemStart(_list.GetItemLayout(index));
             if (index + 1 >= _list.RenderCount) return start;
-            float nextStart = -_list.GetItemLayout(index + 1).Position.y;
+            float nextStart = ItemStart(_list.GetItemLayout(index + 1));
             return position - start <= nextStart - position ? start : nextStart;
         }
 
@@ -185,10 +192,10 @@ namespace Ux
             int index = IndexForPosition(bottom);
             if (index < 0) return position;
             var current = _list.GetItemLayout(index);
-            float end = -current.Position.y + current.Size.y;
+            float end = ItemStart(current) + ItemLength(current);
             if (index <= 0) return end - viewport;
             var previous = _list.GetItemLayout(index - 1);
-            float previousEnd = -previous.Position.y + previous.Size.y;
+            float previousEnd = ItemStart(previous) + ItemLength(previous);
             return end - bottom <= bottom - previousEnd ? end - viewport : previousEnd - viewport;
         }
 
@@ -203,8 +210,8 @@ namespace Ux
             {
                 int middle = low + (high - low) / 2;
                 var layout = _list.GetItemLayout(middle);
-                float start = -layout.Position.y;
-                if (start + layout.Size.y > position)
+                float start = ItemStart(layout);
+                if (start + ItemLength(layout) > position)
                 {
                     result = middle;
                     high = middle - 1;

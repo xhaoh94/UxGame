@@ -1,4 +1,4 @@
-using UnityEditor;
+﻿using UnityEditor;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -11,12 +11,12 @@ namespace Ux.Editor
         private static readonly string[] SizeModes = { "固定", "变化" };
         private static readonly string[] ListTypes = { "普通列表", "树形列表", "分页列表", "分组列表" };
         // Popup 选项串里的 '/' 会被 GenericMenu 当子菜单分隔符，这里只能用顿号。
-        private static readonly string[] RenderOrders = { "不干预", "正序", "倒序" };
+        private static readonly string[] RenderOrders = { "自然", "正序", "倒序" };
         private static readonly string[] RenderOrdersWithCenter =
         {
-            "不干预", "正序", "倒序", "扩散", "收拢"
+            "自然", "正序", "倒序", "扩散", "收拢"
         };
-        private static readonly string[] CarouselSnapModes = { "不吸附", "最近", "首项", "尾项", "惯性" };
+        private static readonly string[] CarouselSnapModes = { "关闭", "就近", "起始", "末尾", "惯性" };
 
         private void OnEnable()
         {
@@ -66,149 +66,7 @@ namespace Ux.Editor
 
             using (new EditorGUI.DisabledScope(Application.isPlaying))
             {
-                Field("_scrollRect", "Scroll Rect", "拖入拥有 Viewport / Content 的 ScrollRect。");
-                var listType = serializedObject.FindProperty("_listType");
-                bool oldTypeMixed = EditorGUI.showMixedValue;
-                EditorGUI.showMixedValue = listType.hasMultipleDifferentValues;
-                EditorGUI.BeginChangeCheck();
-                int type = EditorGUILayout.Popup("列表类型", Mathf.Clamp(listType.intValue, 0, ListTypes.Length - 1), ListTypes);
-                if (EditorGUI.EndChangeCheck())
-                {
-                    listType.intValue = type;
-                    serializedObject.FindProperty("_listTypeConfigured").boolValue = true;
-                }
-                EditorGUI.showMixedValue = oldTypeMixed;
-                bool mixedTypes = listType.hasMultipleDifferentValues;
-                bool tree = !mixedTypes && listType.intValue == (int)UIVirtualListType.Tree;
-                bool paged = !mixedTypes && listType.intValue == (int)UIVirtualListType.Paged;
-                bool grouped = !mixedTypes && listType.intValue == (int)UIVirtualListType.Grouped;
-                bool singleVertical = tree || grouped;
-                if (tree || mixedTypes)
-                {
-                    Field("_treeToggleOnClick", "点击节点展开/折叠", "自动切换后再触发 ItemClicked；业务回调不要再 Toggle 一次。");
-                    EditorGUILayout.HelpBox("树模式为竖向单列。通过 SetTreeRoots 提供数据，Renderer 接收 UIVirtualTreeItem，用 Depth 绘制缩进。此选项不会自动生成业务数据；示例可用 Create UI Tree Demo 菜单。", MessageType.Info);
-                }
-                if (paged || mixedTypes)
-                {
-                    Field("_pageSize", "每页数量", "请求页号从 0 开始，业务加载器通过 SetPageLoader 提供。");
-                    Field("_autoLoadPages", "接近末尾自动加载", "只根据实际视口判断，不使用 Buffer 范围；失败后不会无限自动重试。");
-                    var auto = serializedObject.FindProperty("_autoLoadPages");
-                    if (auto.boolValue || auto.hasMultipleDifferentValues)
-                        Field("_pagePreloadItems", "预加载项数", "距离当前已加载内容末尾还剩多少条业务数据时请求下一页，不是 UI 像素。");
-                    Field("_pageStatusClick", "点击状态项加载/重试", "状态项自动处理时不触发业务 ItemClicked，避免同步返回后旧索引指向另一条数据。");
-                    EditorGUILayout.HelpBox("通过 SetPageLoader 绑定异步函数。Renderer 接收 UIVirtualPageItem；尾部状态项与业务项共用模板系统，多列时状态项占一个普通单元格，不跨整行。", MessageType.Info);
-                }
-                if (grouped || mixedTypes)
-                {
-                    Field("_showEmptyGroups", "显示空分组组头", "关闭时空分组不产生可见行，分组 Id 仍可查询。");
-                    Field("_stickyGroupHeaders", "组头吸顶", "创建独立显示副本，下一组到来时顶出旧组头；不移动真实组头，不拦截滚动输入。");
-                    EditorGUILayout.HelpBox("分组模式为竖向单列，通过 SetGroups 提供数据。Renderer 接收 UIVirtualGroupItem，可通过 IsHeader / IsSticky 区分内容、组头与吸顶副本。", MessageType.Info);
-                }
-                if (!singleVertical) Field("_axis", "滚动方向", "Vertical：竖向滚动；Horizontal：横向滚动。");
-                else EditorGUILayout.LabelField("滚动方向", grouped ? "竖向（分组单列）" : "竖向（树形单列）");
-                var multiple = serializedObject.FindProperty("_allowMultiple");
-                DrawRenderOrder(multiple.boolValue, singleVertical);
-                var axis = serializedObject.FindProperty("_axis");
-                bool vertical = singleVertical || axis.intValue == (int)UIVirtualListAxis.Vertical;
-                Field("_selectionMode", "选择模式", "选择按数据索引保存，滚动复用不会丢失。OnlyView 渲染时用 IsSelected 画选中态。");
-                if (!singleVertical && vertical && !multiple.boolValue)
-                {
-                    var snapMode = serializedObject.FindProperty("_carouselSnapMode");
-                    bool mixedSnap = EditorGUI.showMixedValue;
-                    EditorGUI.showMixedValue = snapMode.hasMultipleDifferentValues;
-                    EditorGUI.BeginChangeCheck();
-                    int snapSelected = EditorGUILayout.Popup("吸附效果",
-                        Mathf.Clamp(snapMode.intValue, 0, CarouselSnapModes.Length - 1), CarouselSnapModes);
-                    EditorGUI.showMixedValue = mixedSnap;
-                    if (EditorGUI.EndChangeCheck())
-                        snapMode.intValue = snapSelected;
-                    if (snapSelected != (int)Ux.UIVirtualCarouselSnapMode.None)
-                        Field("_carouselSnapDuration", "吸附时长(秒)", "0 表示立即对齐；默认 0.2。");
-                }
-
-                string unit = axis.hasMultipleDifferentValues ? "行/列" : vertical ? "列" : "行";
-
-                var mode = serializedObject.FindProperty("_layoutMode");
-                bool oldMixed = EditorGUI.showMixedValue;
-                EditorGUI.showMixedValue = mode.hasMultipleDifferentValues;
-                EditorGUI.BeginChangeCheck();
-                int selected = EditorGUILayout.Popup("子项尺寸", mode.intValue == 1 ? 1 : 0, SizeModes);
-                if (EditorGUI.EndChangeCheck())
-                    mode.intValue = selected;
-                EditorGUI.showMixedValue = oldMixed;
-                bool variable = mode.intValue == (int)UIVirtualListLayoutMode.VariableLinear;
-
-                // 尺寸来源只在固定尺寸时才有意义；可变尺寸不展示。
-                if (!variable)
-                {
-                    Field("_itemSizeMode", "尺寸来源", "Custom 自定义；FromTemplate 读取默认模板根节点尺寸。");
-                    var sizeMode = serializedObject.FindProperty("_itemSizeMode");
-                    if (sizeMode.hasMultipleDifferentValues || sizeMode.intValue == (int)UIVirtualListItemSizeMode.Custom)
-                        Field("_itemSize", "子项尺寸", "固定尺寸下作为精确宽高。");
-                }
-
-                if (!singleVertical) Field("_allowMultiple", "启用多" + unit, "关闭就是单行/单列；开启后根据视口可用空间自动换行。");
-
-                if (!singleVertical && (multiple.boolValue || multiple.hasMultipleDifferentValues))
-                {
-                    Field("_gridSpacing", "间距（X 水平 / Y 垂直）", "相邻 Item 的水平间距和相邻行的垂直间距。");
-                    Field("_gridCount", "最多" + unit + "数", "0 表示不限制，只按视口可用空间计算；大于 0 时按上限并在空间不足时自动减少。");
-                }
-                if (singleVertical || !multiple.boolValue || multiple.hasMultipleDifferentValues)
-                    Field("_spacing", axis.hasMultipleDifferentValues ? "主轴间距" : vertical ? "垂直间距" : "水平间距", "仅在单行/单列模式下使用。");
-
-                Field("_paddingStart", "起点留白", "滚动主轴起点的留白。");
-                Field("_paddingEnd", "终点留白", "滚动主轴终点的留白。");
-                var loopProperty = serializedObject.FindProperty("_loopEnabled");
-                var snapProperty = serializedObject.FindProperty("_carouselSnapMode");
-                bool loopOn = !loopProperty.hasMultipleDifferentValues && loopProperty.boolValue;
-                bool carouselOn = !snapProperty.hasMultipleDifferentValues &&
-                    snapProperty.intValue != (int)Ux.UIVirtualCarouselSnapMode.None;
-                Field("_bufferSize", "视口外缓冲距像素", "视口前后各预留的 UI 布局距离，不是 Item 数量。");
-                // 循环内容始终超出视口，开关无意义，只在循环模式下隐藏。
-                if (!loopOn)
-                    Field("_disableScrollWhenContentFits", "内容不足时关闭滚动",
-                        "内容长度小于视口时关闭 ScrollRect 的拖动与惯性（含弹性回弹）；超出后自动恢复。默认开启。");
-                // 居中只在普通扁平列表、非循环、非轮播时生效，其余模式直接隐藏避免误配。
-                bool flat = !mixedTypes && listType.intValue == (int)UIVirtualListType.Flat;
-                if ((flat || mixedTypes) && !loopOn && !carouselOn)
-                    Field("_centerWhenContentFits", "内容不足时居中",
-                        "内容长度不足一屏时，整块内容在主轴和交叉轴上居中；超出后恢复普通布局。可变尺寸在测量收敛后一次性应用。");
-
-                Field("_incrementalCreate", "分批生成", "首次填充时按批次逐帧创建 Item，避免一屏十几项同帧实例化造成峰值。池热（分页/刷新）时自动走同步。");
-                var incremental = serializedObject.FindProperty("_incrementalCreate");
-                if (incremental.boolValue || incremental.hasMultipleDifferentValues)
-                {
-                    Field("_batchIntervalMs", "批次间隔(毫秒)", "两批之间的最小间隔；0 表示每帧都可以补一批。");
-                    Field("_batchSize", "每批数量", "一批最多创建几项。");
-                    Field("_initialCount", "首帧创建数量", ">0：先同步建这么多再分批；0：首帧不建，等一个批次间隔后开始；-1：跟随每批数量，第一批立即执行。");
-                    Field("_frameBudgetMs", "单批耗时上限(毫秒)", "0 表示不限制；防止个别重 Item 把整批拖到掉帧。超预算时仍会建完当前项。");
-                }
-                if (!singleVertical)
-                {
-                    Field("_loopEnabled", "循环模式", "单列/单行内容按周期循环；内容长度必须大于视口。");
-                    var loop = serializedObject.FindProperty("_loopEnabled");
-                    if (loop.boolValue || loop.hasMultipleDifferentValues)
-                    {
-                        EditorGUILayout.HelpBox("循环列表不支持多列、树形、分组；分页会在末尾加载状态行，不建议与循环组合。点击回调传入的是真实数据索引。", MessageType.Info);
-                    }
-                }
-
-                if (!singleVertical && !paged) Field("_keepEndOnChange", "在末尾时保持贴底", "数据增删或 Item 变高/视口变化前已在末尾才跟随；浏览历史时不强制跳底。");
-                if (variable || mode.hasMultipleDifferentValues)
-                {
-                    Field("_preserveScrollAnchor", "变化时重定位可见项", "重排后仍守住首个可见 Item 的视口偏移；关闭则恢复绝对滚动位置。");
-                    Field("_applyRelationsOnMeasure", "启用关联系统",
-                        "测量前同步应用 Item 子树内的 UIRelation，用于高度/宽度由关联推导的模板。模板没有关联时关闭。");
-                }
-
-
-
-                Field("_itemTemplates", "Item模板", "可混合配置场景对象和 Project Prefab。");
-                Field("_defaultItemType", "默认模板", "未设置回调时使用的模板，也是自动尺寸的来源。");
-                DrawEmptyTemplateCleanup();
-                if (!serializedObject.isEditingMultipleObjects)
-                    DrawSizeHints(!singleVertical && multiple.boolValue, vertical, variable);
+                DrawConfigurationFields();
             }
             serializedObject.ApplyModifiedProperties();
             DrawUpgradeHint();
@@ -258,6 +116,248 @@ namespace Ux.Editor
             }
         }
 
+private sealed class InspectorState
+        {
+            public bool MixedTypes;
+            public bool Tree;
+            public bool Paged;
+            public bool Grouped;
+            public bool Flat;
+            public bool SingleVertical;
+            public bool Vertical;
+            public bool Multiple;
+            public bool LoopOn;
+            public bool CarouselOn;
+            public bool Variable;
+        }
+
+        private InspectorState ReadState()
+        {
+            var listType = serializedObject.FindProperty("_listType");
+            bool mixed = listType.hasMultipleDifferentValues;
+            int type = listType.intValue;
+            bool tree = !mixed && type == (int)UIVirtualListType.Tree;
+            bool grouped = !mixed && type == (int)UIVirtualListType.Grouped;
+            bool paged = !mixed && type == (int)UIVirtualListType.Paged;
+            bool flat = !mixed && type == (int)UIVirtualListType.Flat;
+            bool singleVertical = tree || grouped;
+            var axis = serializedObject.FindProperty("_axis");
+            var multiple = serializedObject.FindProperty("_allowMultiple");
+            var loop = serializedObject.FindProperty("_loopEnabled");
+            var snap = serializedObject.FindProperty("_carouselSnapMode");
+            var mode = serializedObject.FindProperty("_layoutMode");
+            bool isMultiple = multiple.boolValue;
+            return new InspectorState
+            {
+                MixedTypes = mixed,
+                Tree = tree,
+                Paged = paged,
+                Grouped = grouped,
+                Flat = flat,
+                SingleVertical = singleVertical,
+                Vertical = singleVertical || axis.intValue == (int)UIVirtualListAxis.Vertical,
+                Multiple = isMultiple,
+                LoopOn = !singleVertical && !paged && !isMultiple &&
+                    !loop.hasMultipleDifferentValues && loop.boolValue,
+                CarouselOn = !singleVertical && !isMultiple &&
+                    !snap.hasMultipleDifferentValues &&
+                    snap.intValue != (int)UIVirtualCarouselSnapMode.None,
+                Variable = mode.intValue == (int)UIVirtualListLayoutMode.VariableLinear,
+            };
+        }
+
+        private string UnitLabel(InspectorState state)
+        {
+            var axis = serializedObject.FindProperty("_axis");
+            return axis.hasMultipleDifferentValues ? "行/列" : state.Vertical ? "列" : "行";
+        }
+
+        private void DrawConfigurationFields()
+        {
+            Field("_scrollRect", "Scroll Rect", "拖入拥有 Viewport / Content 的 ScrollRect。");
+            DrawListTypeBlock();
+            DrawListTypeSpecificBlock();
+            DrawLayoutBlock();            
+            DrawScrollBehaviorBlock();            
+            DrawBatchBlock();
+            DrawTemplateBlock();
+        }
+
+        private void DrawListTypeBlock()
+        {
+            var listType = serializedObject.FindProperty("_listType");
+            bool oldMixed = EditorGUI.showMixedValue;
+            EditorGUI.showMixedValue = listType.hasMultipleDifferentValues;
+            EditorGUI.BeginChangeCheck();
+            int type = EditorGUILayout.Popup("列表类型",
+                Mathf.Clamp(listType.intValue, 0, ListTypes.Length - 1), ListTypes);
+            EditorGUI.showMixedValue = oldMixed;
+            if (EditorGUI.EndChangeCheck())
+            {
+                listType.intValue = type;
+                serializedObject.FindProperty("_listTypeConfigured").boolValue = true;
+            }
+        }
+
+        private void DrawListTypeSpecificBlock()
+        {
+            var state = ReadState();
+            if (state.Tree || state.MixedTypes)
+            {
+                Field("_treeToggleOnClick", "点击节点展开/折叠", "自动切换后再触发 ItemClicked；业务回调不要再 Toggle 一次。");                
+            }
+            if (state.Paged || state.MixedTypes)
+            {
+                Field("_pageSize", "每页数量", "请求页号从 0 开始，业务加载器通过 SetPageLoader 提供。");
+                Field("_autoLoadPages", "接近末尾自动加载", "只根据实际视口判断，不使用 Buffer 范围；失败后不会无限自动重试。");
+                var auto = serializedObject.FindProperty("_autoLoadPages");
+                if (auto.boolValue || auto.hasMultipleDifferentValues)
+                    Field("_pagePreloadItems", "预加载项数", "距离当前已加载内容末尾还剩多少条业务数据时请求下一页，不是 UI 像素。");
+                Field("_pageStatusClick", "点击状态项加载/重试", "状态项自动处理时不触发业务 ItemClicked，避免同步返回后旧索引指向另一条数据。");                
+            }
+            if (state.Grouped || state.MixedTypes)
+            {
+                Field("_showEmptyGroups", "显示空分组组头", "关闭时空分组不产生可见行，分组 Id 仍可查询。");
+                Field("_stickyGroupHeaders", "组头吸顶", "创建独立显示副本，下一组到来时顶出旧组头；不移动真实组头，不拦截滚动输入。");                
+            }
+        }
+
+        private void DrawLayoutBlock()
+        {
+            var state = ReadState();
+            var axis = serializedObject.FindProperty("_axis");
+            if (!state.SingleVertical)
+                Field("_axis", "滚动方向", "Vertical：竖向滚动；Horizontal：横向滚动。");
+            else
+                EditorGUILayout.LabelField("滚动方向", state.Grouped ? "竖向（分组单列）" : "竖向（树形单列）");
+
+            var mode = serializedObject.FindProperty("_layoutMode");
+            bool oldMixed = EditorGUI.showMixedValue;
+            EditorGUI.showMixedValue = mode.hasMultipleDifferentValues;
+            EditorGUI.BeginChangeCheck();
+            int selected = EditorGUILayout.Popup("子项尺寸", mode.intValue == 1 ? 1 : 0, SizeModes);
+            EditorGUI.showMixedValue = oldMixed;
+            if (EditorGUI.EndChangeCheck())
+                mode.intValue = selected;
+            bool variable = mode.intValue == (int)UIVirtualListLayoutMode.VariableLinear;
+
+            if (!variable)
+            {
+                Field("_itemSizeMode", "尺寸来源", "Custom 自定义；FromTemplate 读取默认模板根节点尺寸。");
+                var sizeMode = serializedObject.FindProperty("_itemSizeMode");
+                if (sizeMode.hasMultipleDifferentValues || sizeMode.intValue == (int)UIVirtualListItemSizeMode.Custom)
+                    Field("_itemSize", "子项尺寸", "固定尺寸下作为精确宽高。");
+            }
+            DrawMeasureBlock();
+            var multiple = serializedObject.FindProperty("_allowMultiple");
+            string unit = UnitLabel(state);
+            if (!state.SingleVertical)
+                Field("_allowMultiple", "启用多" + unit, "关闭就是单行/单列；开启后根据视口可用空间自动换行。");
+
+            if (!state.SingleVertical && (multiple.boolValue || multiple.hasMultipleDifferentValues))
+            {
+                Field("_gridSpacing", "间距（X 水平 / Y 垂直）", "相邻 Item 的水平间距和相邻行的垂直间距。");
+                Field("_gridCount", "最多" + unit + "数", "0 表示不限制，只按视口可用空间计算；大于 0 时按上限并在空间不足时自动减少。");
+            }
+            if (state.SingleVertical || !multiple.boolValue || multiple.hasMultipleDifferentValues)
+                Field("_spacing", axis.hasMultipleDifferentValues ? "主轴间距" : state.Vertical ? "垂直间距" : "水平间距", "仅在单行/单列模式下使用。");
+            Field("_bufferSize", "视口外缓冲", "视口前后各预留的 UI 布局距离，不是 Item 数量。");
+            DrawRenderOrder(multiple.boolValue, state.SingleVertical);
+            Field("_selectionMode", "选择模式", "选择按数据索引保存，滚动复用不会丢失。OnlyView 渲染时用 IsSelected 画选中态。");
+        }
+
+        private void DrawScrollBehaviorBlock()
+        {
+            var state = ReadState();
+            var snap = serializedObject.FindProperty("_carouselSnapMode");
+            if (!state.SingleVertical && !state.Multiple)
+            {
+                bool mixedSnap = EditorGUI.showMixedValue;
+                EditorGUI.showMixedValue = snap.hasMultipleDifferentValues;
+                EditorGUI.BeginChangeCheck();
+                int snapSelected = EditorGUILayout.Popup("吸附效果",
+                    Mathf.Clamp(snap.intValue, 0, CarouselSnapModes.Length - 1), CarouselSnapModes);
+                EditorGUI.showMixedValue = mixedSnap;
+                if (EditorGUI.EndChangeCheck())
+                    snap.intValue = snapSelected;
+                if (snapSelected != (int)UIVirtualCarouselSnapMode.None)
+                    Field("_carouselSnapDuration", "吸附时长(秒)", "0 表示立即对齐；默认 0.2。");
+            }
+
+            var loop = serializedObject.FindProperty("_loopEnabled");
+            bool loopOn = false;
+            if ((state.Flat || state.MixedTypes) && !state.Multiple)
+            {
+                Field("_loopEnabled", "循环模式", "单列/单行内容按周期循环；内容长度必须大于视口。");
+                loopOn = !loop.hasMultipleDifferentValues && loop.boolValue;              
+            }
+
+            if (!loopOn)
+                Field("_disableScrollWhenContentFits", "小于视口时禁止拖动",
+                    "内容长度小于视口时关闭 ScrollRect 的拖动与惯性（含弹性回弹）；超出后自动恢复。默认开启。");
+
+            bool carouselOn = !state.SingleVertical && !state.Multiple &&
+                !snap.hasMultipleDifferentValues &&
+                snap.intValue != (int)UIVirtualCarouselSnapMode.None;
+            if ((state.Flat || state.MixedTypes) && !loopOn && !carouselOn)
+                Field("_centerWhenContentFits", "小于视口时整体居中",
+                    "内容长度小于视口时，整块内容在主轴和交叉轴上居中；超出后恢复普通布局。可变尺寸在测量收敛后一次性应用。");
+            DrawPaddingBlock();           
+            DrawNestedScrollSettings();
+            
+        }
+
+        private void DrawPaddingBlock()
+        {
+            var state = ReadState();
+            var loop = serializedObject.FindProperty("_loopEnabled");
+            bool loopOn = (state.Flat || state.MixedTypes) && !state.Multiple &&
+                !loop.hasMultipleDifferentValues && loop.boolValue;
+            if (loopOn) return;
+            Field("_paddingStart", "起点留白", "滚动主轴起点的留白。");
+            Field("_paddingEnd", "终点留白", "滚动主轴终点的留白。");
+        }
+
+        private void DrawBatchBlock()
+        {
+            Field("_incrementalCreate", "分批生成", "首次填充时按批次逐帧创建 Item，避免一屏十几项同帧实例化造成峰值。池热（分页/刷新）时自动走同步。");
+            var incremental = serializedObject.FindProperty("_incrementalCreate");
+            if (incremental.boolValue || incremental.hasMultipleDifferentValues)
+            {
+                Field("_batchIntervalMs", "批次间隔(毫秒)", "两批之间的最小间隔；0 表示每帧都可以补一批。");
+                Field("_batchSize", "每批数量", "一批最多创建几项。");
+                Field("_initialCount", "首帧创建数量", ">0：先同步建这么多再分批；0：首帧不建，等一个批次间隔后开始；-1：跟随每批数量，第一批立即执行。");
+                Field("_frameBudgetMs", "单批耗时上限(毫秒)", "0 表示不限制；防止个别重 Item 把整批拖到掉帧。超预算时仍会建完当前项。");
+            }
+            Field("_keepEndOnChange", "在末尾时保持贴底", "数据增删或 Item 变高/视口变化前已在末尾才跟随；浏览历史时不强制跳底。");
+        }
+
+        private void DrawMeasureBlock()
+        {          
+            var state = ReadState();
+            var mode = serializedObject.FindProperty("_layoutMode");
+            if (!state.Variable && !mode.hasMultipleDifferentValues) return;
+            var loop = serializedObject.FindProperty("_loopEnabled");
+            bool loopOn = (state.Flat || state.MixedTypes) && !state.Multiple &&
+                !loop.hasMultipleDifferentValues && loop.boolValue;
+            if (!loopOn)
+                Field("_preserveScrollAnchor", "尺寸变化时重定位", "重排后仍守住首个可见 Item 的视口偏移；关闭则恢复绝对滚动位置。");
+                 if (!state.SingleVertical && !state.Paged)            
+            Field("_applyRelationsOnMeasure", "启用关联系统",
+                "测量前同步应用 Item 子树内的 UIRelation，用于高度/宽度由关联推导的模板。模板没有关联时关闭。");
+        }
+
+        private void DrawTemplateBlock()
+        {
+            var state = ReadState();
+            var multiple = serializedObject.FindProperty("_allowMultiple");
+            Field("_itemTemplates", "Item模板", "可混合配置场景对象和 Project Prefab。");
+            Field("_defaultItemType", "默认模板", "未设置回调时使用的模板，也是自动尺寸的来源。");
+            DrawEmptyTemplateCleanup();
+            if (!serializedObject.isEditingMultipleObjects)
+                DrawSizeHints(!state.SingleVertical && multiple.boolValue, state.Vertical, state.Variable);
+        }
+
         private int _previewCount = 12;
 
         private void DrawPreview()
@@ -284,6 +384,47 @@ namespace Ux.Editor
                 }
             }
             EditorGUILayout.HelpBox("预览对象带 DontSave 标记，不会写入 Prefab 或场景，进入 Play 前自动清除。预览不改 Content 尺寸，滚动范围仍是原配置。", MessageType.None);
+        }
+
+        private void DrawNestedScrollSettings()
+        {
+            var enabled = serializedObject.FindProperty("_enableNestedScroll");
+            bool mixed = EditorGUI.showMixedValue;
+            EditorGUI.showMixedValue = enabled.hasMultipleDifferentValues;
+            EditorGUI.BeginChangeCheck();
+            bool value = EditorGUILayout.Toggle("滚动穿透", enabled.boolValue);
+            EditorGUI.showMixedValue = mixed;
+            if (EditorGUI.EndChangeCheck())
+                enabled.boolValue = value;
+
+            if (enabled.hasMultipleDifferentValues || !enabled.boolValue)
+                return;
+
+            Field("_allowEdgeHandoff", "穿透接力",
+                "开启后本列表滚到边界时，把剩余手势交给父链上最近的可拖同方向列表。通常开在会先滚到边界的内层；默认关闭。");
+
+            if (serializedObject.isEditingMultipleObjects)
+                return;
+
+            var scroll = serializedObject.FindProperty("_scrollRect").objectReferenceValue as ScrollRect;
+            if (scroll == null || !serializedObject.FindProperty("_allowEdgeHandoff").boolValue)
+                return;
+
+            if (!(scroll is UIVirtualListScrollRect))
+            {
+                EditorGUILayout.HelpBox(
+                    "边界接力需要 UIVirtualListScrollRect，当前是普通 ScrollRect，接力不会生效。请先升级滚动组件，或关闭边界接力。",
+                    MessageType.Error);
+                return;
+            }
+
+            if (scroll.movementType != ScrollRect.MovementType.Clamped)
+            {
+                EditorGUILayout.HelpBox(
+                    $"边界接力只在 Movement Type = Clamped 时生效；当前为 {scroll.movementType}。" +
+                    "Elastic 会继续回弹位移，Unrestricted 没有滚动边界。请改为 Clamped，或关闭边界接力。",
+                    MessageType.Error);
+            }
         }
 
         private void DrawUpgradeHint()

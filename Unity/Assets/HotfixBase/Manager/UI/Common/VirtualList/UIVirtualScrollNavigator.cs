@@ -44,8 +44,6 @@ namespace Ux
         {
             _list = list ?? throw new ArgumentNullException(nameof(list));
             _vertical = list.IsVertical;
-            if (!_vertical)
-                throw new NotSupportedException("本版平滑导航仅支持竖向列表；横向请直接使用 ScrollToView。");
             _list.ScrollStarted += OnUserScrollStarted;
             _list.DataChanged += OnDataChanged;
         }
@@ -152,9 +150,9 @@ namespace Ux
         private float ResolveTargetPosition()
         {
             var layout = _list.GetItemLayout(_target.Index);
-            float viewport = _list.ViewportSize.y;
-            float start = -layout.Position.y;
-            float length = layout.Size.y;
+            float viewport = _vertical ? _list.ViewportSize.y : _list.ViewportSize.x;
+            float start = _vertical ? -layout.Position.y : layout.Position.x;
+            float length = _vertical ? layout.Size.y : layout.Size.x;
             float position;
             switch (_target.Alignment)
             {

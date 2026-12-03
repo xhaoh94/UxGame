@@ -244,15 +244,49 @@ namespace Ux.Editor.Tests
             finally { carousel.Dispose(); }
         }
 
+        [Test]
+        public void HorizontalDragEndSnapsToNearestPage()
+        {
+            using var f = new Fixture(horizontal: true);
+            var carousel = new UIVirtualCarousel(f.Core, 0.1f);
+            try
+            {
+                f.SetPosition(160f);
+                f.EndDrag();
+                Assert.IsTrue(carousel.IsSnapping);
+                for (int i = 0; i < 60 && carousel.IsSnapping; i++) carousel.Tick(0.05f);
+                Assert.AreEqual(300f, f.Position, 1f);
+                Assert.AreEqual(1, carousel.CurrentPage);
+            }
+            finally { carousel.Dispose(); }
+        }
+
+        [Test]
+        public void HorizontalSnapToLastItemStopsAtContentEnd()
+        {
+            using var f = new Fixture(horizontal: true);
+            var carousel = new UIVirtualCarousel(f.Core, 0.05f);
+            try
+            {
+                Assert.IsTrue(carousel.SnapTo(f.Core.RenderCount - 1));
+                for (int i = 0; i < 60 && carousel.IsSnapping; i++) carousel.Tick(0.05f);
+                Assert.AreEqual(f.Core.ContentLength - f.Core.ViewportSize.x, f.Position, 1f);
+                Assert.AreEqual(f.Core.RenderCount - 1, carousel.CurrentPage);
+            }
+            finally { carousel.Dispose(); }
+        }
+
         private sealed class Fixture : IDisposable, IUIVirtualListItemFactory
         {
             public readonly GameObject Root;
             public readonly UIVirtualListScrollRect Scroll;
             public readonly UIVirtualList Core;
             private readonly GameObject _eventSystem;
-            public float Position => Scroll.content.anchoredPosition.y;
-            public Fixture()
+            private readonly bool _horizontal;
+            public float Position => _horizontal ? -Scroll.content.anchoredPosition.x : Scroll.content.anchoredPosition.y;
+            public Fixture(bool horizontal = false)
             {
+                _horizontal = horizontal;
                 Root = new GameObject("Carousel test", typeof(RectTransform), typeof(UIVirtualListScrollRect));
                 Scroll = Root.GetComponent<UIVirtualListScrollRect>();
                 var viewport = new GameObject("Viewport", typeof(RectTransform));
@@ -262,19 +296,21 @@ namespace Ux.Editor.Tests
                 var content = new GameObject("Content", typeof(RectTransform));
                 content.transform.SetParent(viewport.transform, false);
                 Scroll.content = (RectTransform)content.transform;
-                Scroll.vertical = true; Scroll.horizontal = false;
+                Scroll.horizontal = horizontal; Scroll.vertical = !horizontal;
                 Scroll.movementType = ScrollRect.MovementType.Clamped;
-                Core = new UIVirtualList(Scroll, new UIFlowLayout(UIVirtualListAxis.Vertical, new Vector2(300, 300)), this)
+                Core = new UIVirtualList(Scroll,
+                    new UIFlowLayout(horizontal ? UIVirtualListAxis.Horizontal : UIVirtualListAxis.Vertical,
+                        new Vector2(300, 300)), this)
                 { BufferSize = 300 };
                 var rows = new List<object>();
                 for (int i = 0; i < 20; i++) rows.Add(i);
                 Core.SetDatas(rows);
                 _eventSystem = new GameObject("Carousel EventSystem", typeof(EventSystem));
             }
-            public void SetPosition(float y)
+            public void SetPosition(float value)
             {
                 var p = Scroll.content.anchoredPosition;
-                p.y = y;
+                if (_horizontal) p.x = -value; else p.y = value;
                 Scroll.content.anchoredPosition = p;
                 Core.RefreshLayout();
             }

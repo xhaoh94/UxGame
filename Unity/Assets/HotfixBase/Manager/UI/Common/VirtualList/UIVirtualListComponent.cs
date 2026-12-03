@@ -40,6 +40,12 @@ namespace Ux
         [Header("滚动组件")]
         [SerializeField] private ScrollRect _scrollRect;
 
+        [Header("嵌套滚动")]
+        [Tooltip("开启后手指从本列表起手时，按方向决定归本列表还是最近的祖先列表；关闭则保持普通 ScrollRect 独占行为。")]
+        [SerializeField] private bool _enableNestedScroll = true;
+        [Tooltip("开启后本列表滚到边界时，把剩余手势交给父链上最近的可拖同方向列表。通常开在会先滚到边界的内层；默认关闭。")]
+        [SerializeField] private bool _allowEdgeHandoff;
+
         [Header("布局（运行前配置）")]
         [SerializeField] private UIVirtualListLayoutMode _layoutMode;
         [SerializeField] private UIVirtualListAxis _axis;
@@ -110,6 +116,30 @@ namespace Ux
         public bool CenterWhenContentFits => _centerWhenContentFits;
         /// <summary>内容不足一屏时是否关闭滚动（滚动轴在内容超出后自动恢复）。</summary>
         public bool DisableScrollWhenContentFits => _disableScrollWhenContentFits;
+
+        /// <summary>嵌套滚动开关；关闭后本列表保持普通 ScrollRect 独占行为。</summary>
+        public bool EnableNestedScroll
+        {
+            get => _enableNestedScroll;
+            set
+            {
+                _enableNestedScroll = value;
+                if (_scrollRect is UIVirtualListScrollRect nested)
+                    nested.EnableNestedScroll = value;
+            }
+        }
+
+        /// <summary>边界接力开关；开启后本列表滚到边界时把剩余手势交给父链上最近的可拖同方向列表。</summary>
+        public bool AllowEdgeHandoff
+        {
+            get => _allowEdgeHandoff;
+            set
+            {
+                _allowEdgeHandoff = value;
+                if (_scrollRect is UIVirtualListScrollRect nested)
+                    nested.AllowEdgeHandoff = value;
+            }
+        }
         public int ActualCountPerLine => _flowLayout?.CountPerLine ?? 1;
         /// <summary>当前是否启用了无限循环（初始化后才有意义）。</summary>
         public bool IsLoop => _list != null && _list.IsLoop;
@@ -297,6 +327,34 @@ namespace Ux
             }
         }
 
+        private void ApplyNestedScrollSettings()
+        {
+            if (_scrollRect == null)
+                return;
+
+            if (_scrollRect is UIVirtualListScrollRect nested)
+            {
+                nested.EnableNestedScroll = _enableNestedScroll;
+                nested.AllowEdgeHandoff = _allowEdgeHandoff;
+            }
+
+            if (!_allowEdgeHandoff || !_enableNestedScroll)
+                return;
+
+            if (!(_scrollRect is UIVirtualListScrollRect))
+            {
+                Debug.LogError("边界接力需要 UIVirtualListScrollRect；当前是普通 ScrollRect，接力不会生效。" +
+                               "请先升级滚动组件，或关闭边界接力。", this);
+                return;
+            }
+
+            if (_scrollRect.movementType != ScrollRect.MovementType.Clamped)
+            {
+                Debug.LogError($"边界接力只在 Movement Type = Clamped 时生效；当前为 {_scrollRect.movementType}。" +
+                               "请改为 Clamped，或关闭边界接力。", this);
+            }
+        }
+
         private void Reset()
         {
             _scrollRect = GetComponent<ScrollRect>();            
@@ -351,6 +409,7 @@ namespace Ux
             {
                 if (_scrollRect == null)
                     _scrollRect = GetComponent<ScrollRect>();
+                ApplyNestedScrollSettings();
                 ValidateConfiguration();
 
                 var prefabs = new Dictionary<int, GameObject>();
@@ -606,6 +665,8 @@ namespace Ux
         private IUIVirtualListLayout CreateLayout(Vector2 size)
         {
             bool multiple = AllowMultiple;
+            // 循环只对普通列表的单列/单行生效；多列或非普通列表时隐藏字段，运行时也忽略残留开关。
+            bool loopEnabled = _loopEnabled && _listType == UIVirtualListType.Flat && !multiple;
             // 最多行/列数 <= 0 表示不限制，只按视口空间计算。
             Vector2 spacing = multiple ? _gridSpacing
                 : EffectiveAxis == UIVirtualListAxis.Vertical ? new Vector2(0f, _spacing) : new Vector2(_spacing, 0f);
@@ -614,15 +675,14 @@ namespace Ux
                 allowMultiple: multiple,
                 maxCountPerLine: multiple && _gridCount > 0 ? _gridCount : 0,
                 spacing: spacing,
-                paddingStart: _loopEnabled ? 0f : _paddingStart,
-                paddingEnd: _loopEnabled ? 0f : _paddingEnd);
+                paddingStart: loopEnabled ? 0f : _paddingStart,
+                paddingEnd: loopEnabled ? 0f : _paddingEnd);
             // 居中只对普通扁平列表有意义：循环布局的周期长度必须严格大于视口，
             // 轮播依赖内容超出后的吸附，二者都与“内容放得下”互斥。
             flow.CenterWhenContentFits = _centerWhenContentFits &&
-                _listType == UIVirtualListType.Flat && !_loopEnabled &&
+                _listType == UIVirtualListType.Flat && !loopEnabled &&
                 _carouselSnapMode == UIVirtualCarouselSnapMode.None;
-            if (!_loopEnabled) return flow;
-            if (multiple) throw new InvalidOperationException("无限循环只支持单列/单行，请关闭多列。");
+            if (!loopEnabled) return flow;
             // 3 是硬下限：只有中间周期是安全区，少于 3 个周期会反复触发反向平移。
             return new UIVirtualLoopLayout(flow);
         }
@@ -658,8 +718,6 @@ namespace Ux
                 throw new InvalidOperationException("不支持的 Item 尺寸来源。");
             if (float.IsNaN(_bufferSize) || float.IsInfinity(_bufferSize))
                 throw new InvalidOperationException("视口外缓冲距离必须是有限数值。");
-            if (_loopEnabled && _listType != UIVirtualListType.Flat)
-                throw new InvalidOperationException("无限循环只支持普通列表类型。");
             if (_listType == UIVirtualListType.Paged && (_pageSize < 1 || (_autoLoadPages && _pagePreloadItems < 0)))
                 throw new InvalidOperationException("分页每页数量至少为 1，预加载项数不能为负数。");
             if (_itemTemplates == null || _itemTemplates.Length == 0)
